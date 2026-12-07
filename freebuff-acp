@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# Launch Freebuff as an Agent Client Protocol (ACP) agent over stdio.
+#
+# Use this as the command in an ACP client such as Zo's "Add a custom ACP"
+# dialog. stdout carries JSON-RPC only; diagnostics go to stderr.
+#
+#   ./freebuff-acp [--cwd DIR] [--trust-agents]
+#
+# Requires Bun (the repository pins it in .bun-version).
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+# The bundled-agent module is generated, not committed. A fresh checkout needs
+# it before the CLI's agent registry can load.
+if [ ! -f "$root/cli/src/agents/bundled-agents.generated.ts" ]; then
+  echo "[freebuff-acp] generating bundled agents..." >&2
+  ( cd "$root" && bun run --cwd cli prebuild:agents >&2 )
+fi
+
+exec bun "$root/cli/src/entry.ts" --acp "$@"
