@@ -2,6 +2,8 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
+import { readAcpToken } from './token-store'
+
 /**
  * Prepares the process to serve ACP.
  *
@@ -56,6 +58,13 @@ export function prepareAcpProcess(): void {
     'FREEBUFF_CONFIG_DIR',
     path.join(os.homedir(), '.config', environment),
   )
+
+  // A login performed through the ACP client is stored outside the official
+  // binary's keychain item, which this runtime may not be allowed to read.
+  if (!process.env.CODEBUFF_API_KEY) {
+    const saved = readAcpToken()
+    if (saved) process.env.CODEBUFF_API_KEY = saved.token
+  }
 
   // Present ourselves as the installed Freebuff build, so version-gated
   // requests are accepted. The npm launcher writes this metadata file.

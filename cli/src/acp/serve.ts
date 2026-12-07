@@ -7,6 +7,7 @@ import { getDefaultAgentDirs, getWebsiteUrl } from '@codebuff/sdk'
 
 import { createAcpAgent } from './agent'
 import { mapPrintModeEvent } from './events'
+import { readAcpToken } from './token-store'
 import { loadPackageVersion } from '../cli-args'
 import { getProjectRoot, setProjectRoot } from '../project-files'
 import {
@@ -21,7 +22,10 @@ import {
   loadStoredAuthToken,
 } from '../utils/auth'
 import { setApiClientAuthToken } from '../utils/codebuff-api'
-import { getCodebuffClient } from '../utils/codebuff-client'
+import {
+  getCodebuffClient,
+  resetCodebuffClient,
+} from '../utils/codebuff-client'
 import { tightenConfigDirMode } from '../utils/config-dir'
 import { getCliEnv } from '../utils/env'
 import { initializeAgentRegistry } from '../utils/local-agent-registry'
@@ -92,7 +96,21 @@ function stdioStream(): acp.Stream {
   return acp.ndJsonStream(output, input)
 }
 
+/**
+ * A login may finish in a separate `--login` process while this agent is
+ * already connected. Pick that token up without requiring a restart.
+ */
+function refreshAcpToken(): void {
+  if (process.env.CODEBUFF_API_KEY) return
+  const saved = readAcpToken()
+  if (!saved) return
+  process.env.CODEBUFF_API_KEY = saved.token
+  setApiClientAuthToken(saved.token)
+  resetCodebuffClient()
+}
+
 function hasCredentials(): boolean {
+  refreshAcpToken()
   return Boolean(getAuthTokenDetails().token)
 }
 
@@ -109,7 +127,7 @@ function isAuthFailure(message: string, statusCode?: number): boolean {
 function authError(message: string): acp.RequestError {
   return new acp.RequestError(
     -32000,
-    `${message}\n\nThe ACP server uses the same login as the official Freebuff CLI. Run \`freebuff login\` in a terminal, then retry.`,
+    `${message}\n\nRun \`freebuff-acp --login\` in a terminal (or \`freebuff login\` for the official CLI), then retry.`,
   )
 }
 
@@ -120,10 +138,11 @@ async function runFreebuffTurn({
   signal,
   emit,
 }: AcpTurnRequest): Promise<AcpTurnResult> {
+  refreshAcpToken()
   if (!hasCredentials()) {
     throw new acp.RequestError(
       -32000,
-      'Freebuff is not signed in. Run `freebuff login` in a terminal, then retry.',
+      'Freebuff is not signed in. Run `freebuff-acp --login` in a terminal, then retry.',
     )
   }
 
@@ -230,10 +249,11 @@ export async function runAcpServer(options: {
   console.error(
     `[acp] Freebuff ${loadPackageVersion()} serving ${getProjectRoot()} via ${getWebsiteUrl()}`,
   )
+  const credentials = getAuthTokenDetails()
   console.error(
-    hasCredentials()
-      ? '[acp] Using the official Freebuff login'
-      : '[acp] No Freebuff login found; run `freebuff login` before prompting',
+    credentials.token
+      ? `[acp] Using a Freebuff login (${credentials.source})`
+      : '[acp] No Freebuff login found; run `freebuff-acp --login` before prompting',
   )
 
   const agent = createAcpAgent({

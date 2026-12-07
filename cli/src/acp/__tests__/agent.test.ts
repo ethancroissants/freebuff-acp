@@ -41,6 +41,41 @@ describe('ACP agent', () => {
     connection.close()
   })
 
+  test('offers a terminal login command when the client supports it', async () => {
+    const connection = acp
+      .client({ name: 'test' })
+      .connect(createAcpAgent(testDeps({ isAuthenticated: () => false })))
+
+    const response = await connection.agent.request(
+      acp.methods.agent.initialize,
+      {
+        protocolVersion: acp.PROTOCOL_VERSION,
+        clientCapabilities: { auth: { terminal: true } },
+      },
+    )
+
+    expect(response.authMethods?.[0]).toMatchObject({
+      type: 'terminal',
+      id: 'freebuff-login',
+      args: ['--login'],
+    })
+    connection.close()
+  })
+
+  test('does not advertise auth once signed in', async () => {
+    const connection = acp
+      .client({ name: 'test' })
+      .connect(createAcpAgent(testDeps()))
+
+    const response = await connection.agent.request(
+      acp.methods.agent.initialize,
+      { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} },
+    )
+
+    expect(response.authMethods).toBeUndefined()
+    connection.close()
+  })
+
   test('creates a session and streams a prompt turn', async () => {
     const updates: acp.SessionUpdate[] = []
     const client = acp

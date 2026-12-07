@@ -74,6 +74,27 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
     .agent({ name: 'freebuff' })
     .onRequest(acp.methods.agent.initialize, ({ params }) => {
       const authenticated = deps.isAuthenticated()
+      const terminalAuth =
+        params.clientCapabilities?.auth?.terminal === true
+      const authMethods: acp.AuthMethod[] = terminalAuth
+        ? [
+            {
+              type: 'terminal',
+              id: 'freebuff-login',
+              name: 'Sign in to Freebuff',
+              description:
+                'Runs `freebuff-acp --login` in a terminal and waits for the browser sign-in.',
+              args: ['--login'],
+            },
+          ]
+        : [
+            {
+              id: 'freebuff-login',
+              name: 'Sign in with Freebuff',
+              description:
+                'Run `freebuff-acp --login` in a terminal, then start a new ACP session.',
+            },
+          ]
       return {
         // The SDK's protocol version is the one this server speaks; a client
         // that cannot speak it disconnects on its own.
@@ -91,18 +112,7 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
           title: 'Freebuff',
           version: deps.version,
         },
-        ...(authenticated
-          ? {}
-          : {
-              authMethods: [
-                {
-                  id: 'freebuff-login',
-                  name: 'Sign in with Freebuff',
-                  description:
-                    'Run `freebuff login` in a terminal, then start a new ACP session.',
-                },
-              ],
-            }),
+        ...(authenticated ? {} : { authMethods }),
         _meta: { protocolVersion: params.protocolVersion },
       }
     })
@@ -110,7 +120,7 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
       if (!deps.isAuthenticated()) {
         throw new acp.RequestError(
           -32000,
-          'Freebuff is not signed in. Run `freebuff login` in a terminal, then retry.',
+          'Freebuff is not signed in. Run `freebuff-acp --login` in a terminal, then retry.',
         )
       }
       return {}
