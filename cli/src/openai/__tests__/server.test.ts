@@ -189,8 +189,7 @@ describe('OpenAI-compatible server', () => {
       expect(admission?.headers['x-freebuff-wallet-spend-limit']).toBe('session')
 
       const [completion] = backend.completions()
-      expect(completion!.headers['x-freebuff-instance-id']).toBe('instance-abc')
-      expect(completion!.headers['x-freebuff-model']).toBe('openai/gpt-6.1-sol')
+      expect(completion!.headers['x-freebuff-sse-gzip-recovery']).toBe('1')
       expect(completion!.body.runId).toBe('run-abc')
       expect(completion!.body.codebuff_metadata).toMatchObject({
         keep: 'me',
@@ -255,7 +254,6 @@ describe('OpenAI-compatible server', () => {
       expect(response.status).toBe(200)
       const [completion] = backend.completions()
       expect(completion!.body.runId).toBeUndefined()
-      expect(completion!.headers['x-freebuff-instance-id']).toBeUndefined()
     } finally {
       await server.close()
     }

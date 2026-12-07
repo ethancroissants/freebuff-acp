@@ -6,6 +6,18 @@ import {
   FREEBUFF_SESSION_ADMISSION_PATH,
   FREEBUFF_WALLET_SPEND_LIMIT_HEADER,
 } from '@codebuff/common/constants/freebuff-models'
+import {
+  FREEBUFF_SSE_GZIP_RECOVERY_HEADER,
+  FREEBUFF_SSE_GZIP_RECOVERY_VALUE,
+} from '@codebuff/common/constants/sse-compression'
+
+import {
+  applyFreebuffCatalog,
+  fetchFreebuffModelCatalog,
+} from '../utils/freebuff-model-catalog'
+import { freebuffCatalogHandleFor } from '../utils/freebuff-model-directory'
+import { freebuffCatalogCompletionHeaders } from '../utils/freebuff-device-key'
+import { getFreebuffCatalog } from '../state/freebuff-catalog-store'
 
 /**
  * Freebuff's chat-completions endpoint is not a bare OpenAI endpoint: it
@@ -199,6 +211,61 @@ export async function finishRun(
   }
 }
 
+/**
+ * Freebuff's gateway only serves completions from a client that holds its
+ * model catalog: the catalog's fetch id and the device signature over each
+ * request are what prove the client is current (`freebuffCatalogCompletionHeaders`).
+ * Loaded once per process, before the first completion.
+ */
+let catalogLoad: Promise<void> | null = null
+
+export function ensureCatalog(deps: UpstreamDeps): Promise<void> {
+  catalogLoad ??= (async () => {
+    try {
+      const result = await fetchFreebuffModelCatalog(deps.token, {
+        baseUrl: deps.baseUrl,
+        fetchImpl: deps.fetchImpl,
+      })
+      if (result.kind === 'ok') applyFreebuffCatalog(result.catalog)
+      else
+        console.error(
+          `[openai] model catalog unavailable (${result.kind}${result.status ? ` ${result.status}` : ''})`,
+        )
+    } catch (error) {
+      console.error('[openai] model catalog failed:', error)
+    }
+  })()
+  return catalogLoad
+}
+
+/** The catalog handle a model id is sent as, when the catalog has opened it. */
+export function modelHandle(model: string | undefined): string | undefined {
+  if (!model) return undefined
+  return freebuffCatalogHandleFor(getFreebuffCatalog(), model)
+}
+
+/**
+ * Headers a completion needs so the gateway treats it as the current Freebuff
+ * client: the version gate, the gzip-recovery flag, and the catalog fetch id
+ * with its device signature over this exact body.
+ */
+export async function completionHeaders(
+  deps: UpstreamDeps,
+  body: string,
+): Promise<Record<string, string>> {
+  const version = process.env.CODEBUFF_CLI_VERSION
+  const catalogHeaders = await freebuffCatalogCompletionHeaders(deps.token, {
+    method: 'POST',
+    url: `${deps.baseUrl}/api/v1/chat/completions`,
+    body,
+  })
+  return {
+    ...(version ? { 'x-freebuff-client-version': version } : {}),
+    [FREEBUFF_SSE_GZIP_RECOVERY_HEADER]: FREEBUFF_SSE_GZIP_RECOVERY_VALUE,
+    ...catalogHeaders,
+  }
+}
+
 /** Everything a completion needs from the backend before it can run. */
 export async function beginCompletion(
   deps: UpstreamDeps,
@@ -206,9 +273,10 @@ export async function beginCompletion(
   sessions: SessionCache,
 ): Promise<UpstreamContext> {
   const cached = sessions.get(model)
+  const sessionModel = modelHandle(model) ?? model
   const [runId, admitted] = await Promise.all([
     startRun(deps),
-    cached ? Promise.resolve(cached) : admitSession(deps, model),
+    cached ? Promise.resolve(cached) : admitSession(deps, sessionModel),
   ])
   if (!cached && admitted && model) sessions.set(model, admitted)
   return { runId, instanceId: admitted }

@@ -7,9 +7,11 @@ import { readLocalToken } from './token-store'
 import {
   applyContextToBody,
   beginCompletion,
-  contextHeaders,
+  completionHeaders,
+  ensureCatalog,
   finishRun,
   isSessionGateRejection,
+  modelHandle,
   SessionCache,
 } from './upstream-context'
 import { getAuthToken, loadStoredAuthToken } from '../utils/auth'
@@ -146,7 +148,6 @@ function completionRequest(
       'content-type': 'application/json',
       accept: 'text/event-stream',
       'user-agent': 'freebuff-openai/1.0',
-      ...contextHeaders(context, model),
     },
   }
 }
@@ -208,17 +209,18 @@ async function proxyCompletion(
   })
 
   const modelId = typeof model === 'string' ? model : undefined
-  const context = await beginCompletion(
-    {
-      fetchImpl: options.fetchImpl,
-      baseUrl,
-      token,
-      signal: abort.signal,
-    },
-    modelId,
-    options.sessions,
-  )
-  const { body, headers } = completionRequest(raw, model, token, context)
+  const deps = {
+    fetchImpl: options.fetchImpl,
+    baseUrl,
+    token,
+    signal: abort.signal,
+  }
+  await ensureCatalog(deps)
+  const context = await beginCompletion(deps, modelId, options.sessions)
+  // A client sends the model id; the gateway wants the catalog handle.
+  const wireModel = modelHandle(modelId) ?? model
+  const { body, headers } = completionRequest(raw, wireModel, token, context)
+  Object.assign(headers, await completionHeaders(deps, body))
 
   let upstream: Response
   try {
