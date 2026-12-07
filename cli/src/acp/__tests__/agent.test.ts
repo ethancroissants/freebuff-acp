@@ -23,28 +23,11 @@ function testDeps(overrides: Partial<AcpAgentDeps> = {}): AcpAgentDeps {
 }
 
 describe('ACP agent', () => {
-  test('initializes with capabilities and reports auth when signed out', async () => {
+  test('initializes without advertising a sign-in method', async () => {
     const client = acp.client({ name: 'test' })
     const connection = client.connect(
       createAcpAgent(testDeps({ isAuthenticated: () => false })),
     )
-
-    const response = await connection.agent.request(
-      acp.methods.agent.initialize,
-      { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} },
-    )
-
-    expect(response.protocolVersion).toBe(acp.PROTOCOL_VERSION)
-    expect(response.agentCapabilities?.loadSession).toBe(true)
-    expect(response.agentInfo?.name).toBe('freebuff')
-    expect(response.authMethods?.[0]?.id).toBe('freebuff-login')
-    connection.close()
-  })
-
-  test('offers a terminal login command when the client supports it', async () => {
-    const connection = acp
-      .client({ name: 'test' })
-      .connect(createAcpAgent(testDeps({ isAuthenticated: () => false })))
 
     const response = await connection.agent.request(
       acp.methods.agent.initialize,
@@ -54,24 +37,10 @@ describe('ACP agent', () => {
       },
     )
 
-    expect(response.authMethods?.[0]).toMatchObject({
-      type: 'terminal',
-      id: 'freebuff-login',
-      args: ['--login'],
-    })
-    connection.close()
-  })
-
-  test('does not advertise auth once signed in', async () => {
-    const connection = acp
-      .client({ name: 'test' })
-      .connect(createAcpAgent(testDeps()))
-
-    const response = await connection.agent.request(
-      acp.methods.agent.initialize,
-      { protocolVersion: acp.PROTOCOL_VERSION, clientCapabilities: {} },
-    )
-
+    expect(response.protocolVersion).toBe(acp.PROTOCOL_VERSION)
+    expect(response.agentCapabilities?.loadSession).toBe(true)
+    expect(response.agentInfo?.name).toBe('freebuff')
+    // A gate here blocks clients even when a saved token works.
     expect(response.authMethods).toBeUndefined()
     connection.close()
   })

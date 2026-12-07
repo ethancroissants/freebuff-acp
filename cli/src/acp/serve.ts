@@ -247,7 +247,7 @@ export async function runAcpServer(options: {
   }
 
   console.error(
-    `[acp] Freebuff ${loadPackageVersion()} serving ${getProjectRoot()} via ${getWebsiteUrl()}`,
+    `[acp] Freebuff ${loadPackageVersion()} (${process.argv[1] ?? 'entry'}) serving ${getProjectRoot()} via ${getWebsiteUrl()}`,
   )
   const credentials = getAuthTokenDetails()
   console.error(

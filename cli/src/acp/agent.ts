@@ -73,28 +73,10 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
   const app = acp
     .agent({ name: 'freebuff' })
     .onRequest(acp.methods.agent.initialize, ({ params }) => {
-      const authenticated = deps.isAuthenticated()
-      const terminalAuth =
-        params.clientCapabilities?.auth?.terminal === true
-      const authMethods: acp.AuthMethod[] = terminalAuth
-        ? [
-            {
-              type: 'terminal',
-              id: 'freebuff-login',
-              name: 'Sign in to Freebuff',
-              description:
-                'Runs `freebuff-acp --login` in a terminal and waits for the browser sign-in.',
-              args: ['--login'],
-            },
-          ]
-        : [
-            {
-              id: 'freebuff-login',
-              name: 'Sign in with Freebuff',
-              description:
-                'Run `freebuff-acp --login` in a terminal, then start a new ACP session.',
-            },
-          ]
+      // Never advertise an auth method. ACP clients turn advertised methods
+      // into a sign-in gate even when a usable token is already present; the
+      // agent signs in through `freebuff-acp --login` and reports a missing
+      // session token as a normal prompt error instead.
       return {
         // The SDK's protocol version is the one this server speaks; a client
         // that cannot speak it disconnects on its own.
@@ -112,7 +94,6 @@ export function createAcpAgent(deps: AcpAgentDeps): acp.AgentApp {
           title: 'Freebuff',
           version: deps.version,
         },
-        ...(authenticated ? {} : { authMethods }),
         _meta: { protocolVersion: params.protocolVersion },
       }
     })

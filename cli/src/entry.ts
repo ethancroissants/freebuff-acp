@@ -14,11 +14,18 @@ if (isTerminalCommandBrokerInvocation(process.argv)) {
 } else if (process.argv.slice(2).includes('--acp')) {
   const { parseArgs } = await import('./cli-args')
   const wantsLogin = process.argv.slice(2).includes('--login')
+  const wantsAuthStatus = process.argv.slice(2).includes('--auth-status')
   const { cwd, trustAgents } = parseArgs({
-    argv: process.argv.filter((arg) => arg !== '--login'),
+    argv: process.argv.filter(
+      (arg) => arg !== '--login' && arg !== '--auth-status',
+    ),
   })
   try {
-    if (wantsLogin) {
+    if (wantsAuthStatus) {
+      const { printAuthStatus } = await import('./acp/status')
+      printAuthStatus()
+      process.exit(0)
+    } else if (wantsLogin) {
       const { resolve } = await import('node:path')
       const { setProjectRoot } = await import('./project-files')
       setProjectRoot(resolve(cwd ?? process.cwd()))

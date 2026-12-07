@@ -1,4 +1,5 @@
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 
 /**
@@ -15,6 +16,7 @@ import path from 'path'
  * an editor. The official CLI's own login is untouched.
  */
 const TOKEN_FILE_NAME = 'acp-token.json'
+const CONFIG_DIR_NAME = 'manicode'
 
 export type AcpStoredToken = {
   token: string
@@ -22,23 +24,49 @@ export type AcpStoredToken = {
   savedAt: string
 }
 
-function configDir(): string {
-  const configured = process.env.FREEBUFF_CONFIG_DIR
-  if (configured) return configured
-  throw new Error('FREEBUFF_CONFIG_DIR is not set')
+function homeFromPasswordDatabase(): string | null {
+  try {
+    const home = os.userInfo().homedir
+    return home || null
+  } catch {
+    return null
+  }
+}
+
+function defaultConfigDir(home: string): string {
+  return path.join(home, '.config', CONFIG_DIR_NAME)
+}
+
+/**
+ * Every place a token may have been written. An editor can launch the agent
+ * with a different HOME than the terminal used for `--login`, so the real
+ * account home is searched too.
+ */
+export function acpTokenDirs(): string[] {
+  const dirs: string[] = []
+  const add = (dir: string | null | undefined) => {
+    if (dir && !dirs.includes(dir)) dirs.push(dir)
+  }
+
+  add(process.env.FREEBUFF_CONFIG_DIR)
+  if (process.env.HOME) add(defaultConfigDir(process.env.HOME))
+  const accountHome = homeFromPasswordDatabase()
+  if (accountHome) add(defaultConfigDir(accountHome))
+  return dirs
 }
 
 export function acpTokenPath(): string {
-  return path.join(configDir(), TOKEN_FILE_NAME)
+  return path.join(acpTokenDirs()[0] ?? defaultConfigDir(os.homedir()), TOKEN_FILE_NAME)
 }
 
 export function readAcpToken(): AcpStoredToken | null {
-  try {
-    const parsed = JSON.parse(
-      fs.readFileSync(acpTokenPath(), 'utf8'),
-    ) as Partial<AcpStoredToken>
-    return typeof parsed.token === 'string' && parsed.token
-      ? {
+  for (const dir of acpTokenDirs()) {
+    try {
+      const parsed = JSON.parse(
+        fs.readFileSync(path.join(dir, TOKEN_FILE_NAME), 'utf8'),
+      ) as Partial<AcpStoredToken>
+      if (typeof parsed.token === 'string' && parsed.token) {
+        return {
           token: parsed.token,
           email: typeof parsed.email === 'string' ? parsed.email : undefined,
           savedAt:
@@ -46,25 +74,38 @@ export function readAcpToken(): AcpStoredToken | null {
               ? parsed.savedAt
               : new Date(0).toISOString(),
         }
-      : null
-  } catch {
-    return null
+      }
+    } catch {
+      // Try the next location.
+    }
   }
+  return null
 }
 
 export function saveAcpToken(token: string, email?: string): void {
-  const dir = configDir()
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const file = acpTokenPath()
   const body: AcpStoredToken = {
     token,
     ...(email ? { email } : {}),
     savedAt: new Date().toISOString(),
   }
-  fs.writeFileSync(file, JSON.stringify(body, null, 2), { mode: 0o600 })
-  try {
-    fs.chmodSync(file, 0o600)
-  } catch {
-    // Windows has no POSIX mode bits.
+  const serialized = JSON.stringify(body, null, 2)
+  const written: string[] = []
+  for (const dir of acpTokenDirs()) {
+    try {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const file = path.join(dir, TOKEN_FILE_NAME)
+      fs.writeFileSync(file, serialized, { mode: 0o600 })
+      try {
+        fs.chmodSync(file, 0o600)
+      } catch {
+        // Windows has no POSIX mode bits.
+      }
+      written.push(file)
+    } catch {
+      // Another location may still work.
+    }
+  }
+  if (written.length === 0) {
+    throw new Error('Could not save the ACP login token (no writable config directory).')
   }
 }
