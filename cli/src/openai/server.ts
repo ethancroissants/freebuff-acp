@@ -4,6 +4,14 @@ import { getWebsiteUrl } from '@codebuff/sdk'
 
 import { listOpenAiModels } from './models'
 import { readLocalToken } from './token-store'
+import {
+  applyContextToBody,
+  beginCompletion,
+  contextHeaders,
+  finishRun,
+  isSessionGateRejection,
+  SessionCache,
+} from './upstream-context'
 import { getAuthToken, loadStoredAuthToken } from '../utils/auth'
 
 import type { OpenAiModel } from './models'
@@ -116,6 +124,7 @@ function completionRequest(
   raw: Buffer,
   model: unknown,
   token: string,
+  context: { runId?: string; instanceId?: string },
 ): { body: string; headers: Record<string, string> } {
   let parsed: Record<string, unknown> | null = null
   try {
@@ -126,7 +135,10 @@ function completionRequest(
   } catch {
     // Forward invalid JSON untouched; the backend answers with its own error.
   }
-  if (parsed && model !== undefined) parsed.model = model
+  if (parsed) {
+    if (model !== undefined) parsed.model = model
+    applyContextToBody(parsed, context)
+  }
   return {
     body: parsed ? JSON.stringify(parsed) : raw.toString('utf8'),
     headers: {
@@ -134,6 +146,7 @@ function completionRequest(
       'content-type': 'application/json',
       accept: 'text/event-stream',
       'user-agent': 'freebuff-openai/1.0',
+      ...contextHeaders(context, model),
     },
   }
 }
@@ -143,7 +156,7 @@ async function proxyCompletion(
   res: ServerResponse,
   options: Required<
     Pick<OpenAiServerOptions, 'fetchImpl' | 'resolveToken' | 'baseUrl'>
-  >,
+  > & { sessions: SessionCache },
 ): Promise<void> {
   let raw: Buffer
   try {
@@ -188,12 +201,24 @@ async function proxyCompletion(
     return
   }
 
-  const { body, headers } = completionRequest(raw, model, token)
   const baseUrl = (options.baseUrl ?? getWebsiteUrl()).replace(/\/+$/, '')
   const abort = new AbortController()
   res.on('close', () => {
     if (!res.writableFinished) abort.abort()
   })
+
+  const modelId = typeof model === 'string' ? model : undefined
+  const context = await beginCompletion(
+    {
+      fetchImpl: options.fetchImpl,
+      baseUrl,
+      token,
+      signal: abort.signal,
+    },
+    modelId,
+    options.sessions,
+  )
+  const { body, headers } = completionRequest(raw, model, token, context)
 
   let upstream: Response
   try {
@@ -219,6 +244,14 @@ async function proxyCompletion(
   }
 
   if (!upstream.ok) {
+    if (isSessionGateRejection(upstream.status)) {
+      // The admitted window is gone; the next request should admit again.
+      options.sessions.clear(modelId)
+    }
+    void finishRun(
+      { fetchImpl: options.fetchImpl, baseUrl, token },
+      context.runId,
+    )
     const text = await upstream.text().catch(() => '')
     let message = text
     try {
@@ -273,6 +306,10 @@ async function proxyCompletion(
     }
   } finally {
     res.end()
+    void finishRun(
+      { fetchImpl: options.fetchImpl, baseUrl, token },
+      context.runId,
+    )
   }
 }
 
@@ -287,10 +324,12 @@ export async function startOpenAiServer(
   const host = options.host ?? '127.0.0.1'
   const port = options.port ?? 20128
   const models = options.models ?? listOpenAiModels()
+  const sessions = new SessionCache()
   const dependencies = {
     fetchImpl: options.fetchImpl ?? globalThis.fetch,
     resolveToken: options.resolveToken ?? defaultResolveToken,
     baseUrl: options.baseUrl ?? getWebsiteUrl(),
+    sessions,
   }
   const byId = new Map(models.map((model) => [model.id, model]))
 
