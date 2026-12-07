@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# Serve Freebuff as a local OpenAI-compatible API.
+#
+#   ./freebuff-openai [--port 20128] [--host 127.0.0.1] [--cwd DIR]
+#
+# Any OpenAI client can then use:
+#   base URL  http://127.0.0.1:20128/v1
+#   API key   freebuff   (the local Freebuff login is used instead)
+#   models    GET /v1/models lists every Freebuff model
+#
+# Requires Bun (the repository pins it in .bun-version).
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
+if ! command -v bun >/dev/null 2>&1; then
+  echo "error: bun was not found; install Bun (https://bun.sh) or rerun install.sh" >&2
+  exit 127
+fi
+
+# The bundled-agent module is generated, not committed. A fresh checkout needs
+# it before the CLI's agent registry can load.
+if [ ! -f "$root/cli/src/agents/bundled-agents.generated.ts" ]; then
+  echo "[freebuff-openai] generating bundled agents..." >&2
+  ( cd "$root" && bun run --cwd cli prebuild:agents >&2 )
+fi
+
+exec bun "$root/cli/src/entry.ts" --serve "$@"

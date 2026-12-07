@@ -57,6 +57,31 @@ describe('CLI Argument Parsing', () => {
     ).toBe(false)
   })
 
+  test('parses --serve with an optional port and host', () => {
+    const defaults = parseArgs({
+      argv: ['node', 'freebuff', '--serve'],
+      version: '1.0.0',
+    })
+    expect(defaults.serve).toBe(true)
+    expect(defaults.port).toBeUndefined()
+    expect(defaults.host).toBeUndefined()
+
+    const custom = parseArgs({
+      argv: [
+        'node',
+        'freebuff',
+        '--serve',
+        '--port',
+        '8787',
+        '--host',
+        '0.0.0.0',
+      ],
+      version: '1.0.0',
+    })
+    expect(custom.port).toBe(8787)
+    expect(custom.host).toBe('0.0.0.0')
+  })
+
   test('parses --continue with and without a conversation id', () => {
     const bare = parseArgs({
       argv: ['node', 'freebuff', '--continue'],

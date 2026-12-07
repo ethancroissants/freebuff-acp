@@ -117,7 +117,7 @@ say "Installing dependencies..."
 say "Generating bundled agents..."
 ( cd "$SRC" && bun run --cwd cli prebuild:agents >&2 )
 
-cat > "$BIN_DIR/freebuff-acp" <<EOF
+cat > "$BIN_DIR/freebuff-openai" <<EOF
 #!/usr/bin/env sh
 PATH="$BUN_DIR:\$PATH"
 export PATH
@@ -125,10 +125,16 @@ if ! command -v bun >/dev/null 2>&1; then
   echo "error: bun was not found at $BUN_DIR (or on PATH); reinstall Bun or rerun install.sh" >&2
   exit 127
 fi
-exec bun "$SRC/cli/src/entry.ts" --acp "\$@"
+exec bun "$SRC/cli/src/entry.ts" --serve "\$@"
 EOF
-chmod +x "$BIN_DIR/freebuff-acp"
-ACP_CMD="$BIN_DIR/freebuff-acp"
+chmod +x "$BIN_DIR/freebuff-openai"
+OPENAI_CMD="$BIN_DIR/freebuff-openai"
+
+# An earlier version installed a stdio ACP agent. The local OpenAI-compatible
+# API replaces it; remove only the launcher that points at this checkout.
+if [ -f "$BIN_DIR/freebuff-acp" ] && grep -q 'cli/src/entry.ts' "$BIN_DIR/freebuff-acp" 2>/dev/null; then
+  rm -f "$BIN_DIR/freebuff-acp"
+fi
 
 # Editors launch commands with their own PATH, which often omits npm's global
 # bin. When that directory is not on PATH, also expose the same launcher from
@@ -142,8 +148,8 @@ case ":$PATH:" in
       [ -n "$dir" ] || continue
       [ -d "$dir" ] || continue
       [ -w "$dir" ] || continue
-      if ln -sf "$BIN_DIR/freebuff-acp" "$dir/freebuff-acp" 2>/dev/null; then
-        ACP_CMD="$dir/freebuff-acp"
+      if ln -sf "$BIN_DIR/freebuff-openai" "$dir/freebuff-openai" 2>/dev/null; then
+        OPENAI_CMD="$dir/freebuff-openai"
         break
       fi
     done
@@ -152,17 +158,20 @@ case ":$PATH:" in
 esac
 
 say ""
-say "Installed the Freebuff ACP agent from $SRC"
-say "  freebuff       $(command -v freebuff || echo 'not found') (official npm CLI)"
-say "  freebuff-acp   $ACP_CMD"
+say "Installed the Freebuff OpenAI-compatible API from $SRC"
+say "  freebuff        $(command -v freebuff || echo 'not found') (official npm CLI)"
+say "  freebuff-openai $OPENAI_CMD"
 say ""
-say "Sign in once (the ACP agent stores its own token, readable when an editor launches it):"
-say "  freebuff-acp --login"
+say "Sign in once (shared with the official CLI when it has a login):"
+say "  freebuff login"
 say ""
-say "Add a custom ACP agent in your editor with exactly these values:"
-say "  Executable            $ACP_CMD"
-say "  Arguments             (leave empty; --acp is passed automatically)"
-say "  Start in subfolder    (leave empty for the workspace root)"
+say "Start the local API (leave it running):"
+say "  $OPENAI_CMD"
 say ""
-say "If the editor reports it cannot start the agent, check that the path above exists:"
-say "  ls -l $ACP_CMD"
+say "Point any OpenAI client at it:"
+say "  Base URL     http://127.0.0.1:20128/v1"
+say "  API key      freebuff   (any placeholder; the local login is used)"
+say "  Models       GET http://127.0.0.1:20128/v1/models"
+say "  Port/host    --port 20128 --host 127.0.0.1"
+say ""
+say "The command must stay running while the client uses it."

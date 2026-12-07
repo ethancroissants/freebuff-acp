@@ -20,13 +20,13 @@ import { readAcpToken } from './token-store'
  */
 let prepared = false
 
-export function prepareAcpProcess(): void {
+/**
+ * Supplies the official build's client configuration and loads a saved
+ * login. Shared by `--acp` and `--serve`.
+ */
+export function prepareFreebuffEnvironment(): void {
   if (prepared) return
   prepared = true
-
-  console.log = (...args: unknown[]) => console.error(...args)
-  console.info = (...args: unknown[]) => console.error(...args)
-  console.debug = (...args: unknown[]) => console.error(...args)
 
   const setDefault = (name: string, value: string) => {
     if (!process.env[name]) process.env[name] = value
@@ -88,6 +88,18 @@ export function prepareAcpProcess(): void {
   }
 }
 
-if (process.argv.slice(2).includes('--acp')) {
+/** ACP owns stdout, so everything else must go to stderr. */
+export function prepareAcpProcess(): void {
+  prepareFreebuffEnvironment()
+
+  console.log = (...args: unknown[]) => console.error(...args)
+  console.info = (...args: unknown[]) => console.error(...args)
+  console.debug = (...args: unknown[]) => console.error(...args)
+}
+
+const argv = process.argv.slice(2)
+if (argv.includes('--acp')) {
   prepareAcpProcess()
+} else if (argv.includes('--serve') || argv.includes('--openai')) {
+  prepareFreebuffEnvironment()
 }
