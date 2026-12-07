@@ -15,16 +15,27 @@ if (isTerminalCommandBrokerInvocation(process.argv)) {
   process.argv.slice(2).includes('--serve') ||
   process.argv.slice(2).includes('--openai')
 ) {
-  const { parseArgs } = await import('./cli-args')
-  const { cwd, host, port } = parseArgs({
-    argv: process.argv.filter((arg) => arg !== '--openai'),
-  })
-  try {
-    const { runOpenAiServer } = await import('./openai/run')
-    await runOpenAiServer({ cwd, host, port })
-  } catch (error) {
-    console.error('[openai] failed:', error)
-    process.exitCode = 1
+  const rawArgs = process.argv.slice(2)
+  if (rawArgs.includes('--login')) {
+    const { runOpenAiLogin } = await import('./openai/login')
+    try {
+      await runOpenAiLogin()
+    } catch (error) {
+      console.error('[openai] login failed:', error)
+      process.exitCode = 1
+    }
+  } else {
+    const { parseArgs } = await import('./cli-args')
+    const { cwd, host, port } = parseArgs({
+      argv: process.argv.filter((arg) => arg !== '--openai'),
+    })
+    try {
+      const { runOpenAiServer } = await import('./openai/run')
+      await runOpenAiServer({ cwd, host, port })
+    } catch (error) {
+      console.error('[openai] failed:', error)
+      process.exitCode = 1
+    }
   }
 } else if (
   process.argv.slice(2).includes('/import') &&

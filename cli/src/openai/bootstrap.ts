@@ -82,6 +82,11 @@ export function prepareFreebuffEnvironment(): void {
 }
 
 const argv = process.argv.slice(2)
-if (argv.includes('--serve') || argv.includes('--openai')) {
+if (
+  argv.includes('--serve') ||
+  argv.includes('--openai') ||
+  argv.includes('--login') ||
+  argv[0] === 'login'
+) {
   prepareFreebuffEnvironment()
 }

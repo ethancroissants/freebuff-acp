@@ -180,7 +180,7 @@ async function proxyCompletion(
       res,
       401,
       openAiError(
-        'Freebuff is not signed in. Run `freebuff login` in a terminal, then retry.',
+        'Freebuff is not signed in. Run `freebuff-openai --login` (or `freebuff login`) in a terminal, then retry.',
         'authentication_error',
         'not_signed_in',
       ),
