@@ -3,7 +3,7 @@ import os from 'os'
 import path from 'path'
 
 import * as acp from '@agentclientprotocol/sdk'
-import { getDefaultAgentDirs } from '@codebuff/sdk'
+import { getDefaultAgentDirs, getWebsiteUrl } from '@codebuff/sdk'
 
 import { createAcpAgent } from './agent'
 import { mapPrintModeEvent } from './events'
@@ -96,6 +96,23 @@ function hasCredentials(): boolean {
   return Boolean(getAuthTokenDetails().token)
 }
 
+function isAuthFailure(message: string, statusCode?: number): boolean {
+  return (
+    statusCode === 401 ||
+    /invalid[ _-]?api[ _-]?key|unauthori[sz]ed|authentication (failed|required)/i.test(
+      message,
+    )
+  )
+}
+
+/** An ACP error that tells the user how to fix rejected credentials. */
+function authError(message: string): acp.RequestError {
+  return new acp.RequestError(
+    -32000,
+    `${message}\n\nThe ACP server uses the same login as the official Freebuff CLI. Run \`freebuff login\` in a terminal, then retry.`,
+  )
+}
+
 async function runFreebuffTurn({
   prompt,
   cwd,
@@ -135,7 +152,11 @@ async function runFreebuffTurn({
       return { stopReason: 'cancelled', runState }
     }
     if (runState.output.type === 'error') {
-      throw new acp.RequestError(-32603, runState.output.message)
+      const message = runState.output.message
+      if (isAuthFailure(message, runState.output.statusCode)) {
+        throw authError(message)
+      }
+      throw new acp.RequestError(-32603, message)
     }
     return { stopReason: 'end_turn', runState }
   } catch (error) {
@@ -145,6 +166,7 @@ async function runFreebuffTurn({
     if (error instanceof acp.RequestError) throw error
     const message =
       error instanceof Error ? error.message : 'Freebuff run failed.'
+    if (isAuthFailure(message)) throw authError(message)
     throw new acp.RequestError(-32603, message)
   }
 }
@@ -205,7 +227,14 @@ export async function runAcpServer(options: {
     console.error('[acp] agent/skill initialisation failed:', error)
   }
 
-  console.error(`[acp] Freebuff ${loadPackageVersion()} serving ${getProjectRoot()}`)
+  console.error(
+    `[acp] Freebuff ${loadPackageVersion()} serving ${getProjectRoot()} via ${getWebsiteUrl()}`,
+  )
+  console.error(
+    hasCredentials()
+      ? '[acp] Using the official Freebuff login'
+      : '[acp] No Freebuff login found; run `freebuff login` before prompting',
+  )
 
   const agent = createAcpAgent({
     version: loadPackageVersion(),

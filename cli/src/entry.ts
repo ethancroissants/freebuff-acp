@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 
-// First import: in --acp mode stdout belongs to the protocol, so redirect
-// console output before any other module's top-level code can write there.
-import './acp/stdout-guard'
+// First import: in --acp mode stdout belongs to the protocol and the official
+// binary's client configuration is supplied before the env schema loads.
+import './acp/bootstrap'
 
 import {
   isTerminalCommandBrokerInvocation,
