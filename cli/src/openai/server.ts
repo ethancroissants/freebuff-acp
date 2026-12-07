@@ -3,11 +3,8 @@ import { createServer } from 'node:http'
 import { getWebsiteUrl } from '@codebuff/sdk'
 
 import { listOpenAiModels } from './models'
-import { readAcpToken } from '../acp/token-store'
-import {
-  getAuthToken,
-  loadStoredAuthToken,
-} from '../utils/auth'
+import { readLocalToken } from './token-store'
+import { getAuthToken, loadStoredAuthToken } from '../utils/auth'
 
 import type { OpenAiModel } from './models'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -101,10 +98,10 @@ function clientToken(req: IncomingMessage): string | undefined {
 }
 
 async function defaultResolveToken(): Promise<string | undefined> {
-  // The ACP login stores its own token outside the keychain the official
-  // binary owns; `freebuff login` writes the keychain entry.
-  const acpToken = readAcpToken()?.token
-  if (acpToken) return acpToken
+  // A token saved as a file lives outside the keychain the official binary
+  // owns; `freebuff login` writes the keychain entry.
+  const fileToken = readLocalToken()?.token
+  if (fileToken) return fileToken
   await loadStoredAuthToken()
   return getAuthToken()
 }
@@ -183,7 +180,7 @@ async function proxyCompletion(
       res,
       401,
       openAiError(
-        'Freebuff is not signed in. Run `freebuff login` (or `freebuff-acp --login`) in a terminal, then retry.',
+        'Freebuff is not signed in. Run `freebuff login` in a terminal, then retry.',
         'authentication_error',
         'not_signed_in',
       ),

@@ -25,7 +25,7 @@
     "build:freebuff": "bun freebuff/cli/build.ts 0.0.0-dev",
     "buffbench": "bun --cwd evals run-buffbench",
     "ci": "bun run build:sdk && bun run build:freebuff",
-    "acp": "bun cli/src/entry.ts --acp"
+    "serve": "bun cli/src/entry.ts --serve"
   },
   "dependencies": {
     "canvas": "^3.2.0",

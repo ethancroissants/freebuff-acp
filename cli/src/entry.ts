@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 
-// First import: in --acp mode stdout belongs to the protocol and the official
-// binary's client configuration is supplied before the env schema loads.
-import './acp/bootstrap'
+// First import: in --serve mode the official binary's client configuration is
+// supplied before the env schema loads.
+import './openai/bootstrap'
 
 import {
   isTerminalCommandBrokerInvocation,
@@ -24,42 +24,6 @@ if (isTerminalCommandBrokerInvocation(process.argv)) {
     await runOpenAiServer({ cwd, host, port })
   } catch (error) {
     console.error('[openai] failed:', error)
-    process.exitCode = 1
-  }
-} else if (process.argv.slice(2).includes('--acp')) {
-  const { parseArgs } = await import('./cli-args')
-  const wantsLogin = process.argv.slice(2).includes('--login')
-  const wantsAuthStatus = process.argv.slice(2).includes('--auth-status')
-  const { cwd, trustAgents } = parseArgs({
-    argv: process.argv.filter(
-      (arg) => arg !== '--login' && arg !== '--auth-status',
-    ),
-  })
-  try {
-    if (wantsAuthStatus) {
-      const { printAuthStatus } = await import('./acp/status')
-      printAuthStatus()
-      process.exit(0)
-    } else if (wantsLogin) {
-      const { resolve } = await import('node:path')
-      const { setProjectRoot } = await import('./project-files')
-      setProjectRoot(resolve(cwd ?? process.cwd()))
-      const { initAnalytics } = await import('./utils/analytics')
-      try {
-        initAnalytics()
-      } catch {
-        // Login must work before analytics is available too.
-      }
-      const { runAcpLogin } = await import('./acp/login')
-      await runAcpLogin()
-      process.exit(0)
-    } else {
-      const { runAcpServer } = await import('./acp/serve')
-      await runAcpServer({ cwd, trustAgents })
-    }
-  } catch (error) {
-    console.error('[acp] failed:', error)
-    if (wantsLogin) process.exit(1)
     process.exitCode = 1
   }
 } else if (

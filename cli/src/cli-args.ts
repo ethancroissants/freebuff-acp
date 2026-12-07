@@ -11,8 +11,6 @@ export type ParsedArgs = {
   continue: boolean
   continueId?: string | null
   cwd?: string
-  /** Serve the Agent Client Protocol (ACP) over stdio instead of the TUI. */
-  acp: boolean
   /** Serve a local OpenAI-compatible API instead of the TUI. */
   serve: boolean
   /** Port for the local OpenAI-compatible API. */
@@ -63,10 +61,6 @@ export function parseArgs({
       'Set the working directory (default: current directory)',
     )
     .option(
-      '--acp',
-      'Serve the Agent Client Protocol (ACP) over stdio instead of the interactive UI',
-    )
-    .option(
       '--serve',
       'Serve a local OpenAI-compatible API (default http://127.0.0.1:20128/v1)',
     )
@@ -109,7 +103,6 @@ export function parseArgs({
         ? continueFlag.trim()
         : null,
     cwd: options.cwd,
-    acp: Boolean(options.acp),
     serve: Boolean(options.serve),
     port: options.port,
     host: options.host,

@@ -47,16 +47,6 @@ describe('CLI Argument Parsing', () => {
     ).toBe(false)
   })
 
-  test('parses --acp and defaults it to false', () => {
-    expect(
-      parseArgs({ argv: ['node', 'freebuff', '--acp'], version: '1.0.0' })
-        .acp,
-    ).toBe(true)
-    expect(
-      parseArgs({ argv: ['node', 'freebuff'], version: '1.0.0' }).acp,
-    ).toBe(false)
-  })
-
   test('parses --serve with an optional port and host', () => {
     const defaults = parseArgs({
       argv: ['node', 'freebuff', '--serve'],

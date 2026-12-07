@@ -1,25 +1,26 @@
 #!/usr/bin/env sh
-# Install Freebuff's ACP agent alongside the official `freebuff` npm package.
+# Install Freebuff's local OpenAI-compatible API alongside the official
+# `freebuff` npm package.
 #
 # This does not replace the official CLI: it keeps (or installs) the npm
-# `freebuff`, shares its login/config, and adds a `freebuff-acp` command for
-# editors such as Zo.
+# `freebuff`, shares its login/config, and adds a `freebuff-openai` command that
+# serves every Freebuff model to any OpenAI client.
 #
 # One command:
 #   curl -fsSL https://raw.githubusercontent.com/<owner>/<repo>/main/install.sh \
 #     | sh -s -- <owner>/<repo> [ref]
 #
 # Environment overrides:
-#   FREEBUFF_ACP_HOME    checkout directory (default ~/.local/share/freebuff-acp)
-#   FREEBUFF_BIN_DIR     where freebuff-acp is written (default: npm global bin)
-#   FREEBUFF_SOURCE_DIR  use an existing checkout instead of cloning
+#   FREEBUFF_OPENAI_HOME  checkout directory (default ~/.local/share/freebuff-openai)
+#   FREEBUFF_BIN_DIR      where freebuff-openai is written (default: npm global bin)
+#   FREEBUFF_SOURCE_DIR   use an existing checkout instead of cloning
 #   FREEBUFF_REPO / FREEBUFF_REF  alternative to positional arguments
 set -eu
 
 REPO="${1:-${FREEBUFF_REPO:-}}"
 REF="${2:-${FREEBUFF_REF:-main}}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-INSTALL_DIR="${FREEBUFF_ACP_HOME:-$DATA_HOME/freebuff-acp}"
+INSTALL_DIR="${FREEBUFF_OPENAI_HOME:-${FREEBUFF_ACP_HOME:-$DATA_HOME/freebuff-openai}}"
 BIN_DIR="${FREEBUFF_BIN_DIR:-}"
 BUN_VERSION="1.3.14"
 
@@ -43,8 +44,8 @@ if ! command -v bun >/dev/null 2>&1; then
   command -v bun >/dev/null 2>&1 || die "Bun installation failed"
 fi
 
-# ACP clients often launch commands with a minimal PATH; resolve Bun now and
-# put its directory ahead of PATH in the launcher.
+# Editors launch commands with a minimal PATH; resolve Bun now and put its
+# directory ahead of PATH in the launcher.
 BUN_DIR=$(dirname "$(command -v bun)")
 
 if [ -z "$BIN_DIR" ]; then
@@ -55,7 +56,7 @@ fi
 mkdir -p "$BIN_DIR"
 
 # Keep the npm-installed official CLI: it owns login, config and the keychain
-# entry the ACP agent reuses. Replace only the source launcher an earlier
+# entry the local server reuses. Replace only the source launcher an earlier
 # version of this installer wrote in its place.
 freebuff_path=$(command -v freebuff 2>/dev/null || true)
 if [ -n "$freebuff_path" ] && grep -q 'cli/src/entry.ts' "$freebuff_path" 2>/dev/null; then
@@ -131,7 +132,8 @@ chmod +x "$BIN_DIR/freebuff-openai"
 OPENAI_CMD="$BIN_DIR/freebuff-openai"
 
 # An earlier version installed a stdio ACP agent. The local OpenAI-compatible
-# API replaces it; remove only the launcher that points at this checkout.
+# API replaces it; remove only the launcher that points at any Freebuff
+# checkout.
 if [ -f "$BIN_DIR/freebuff-acp" ] && grep -q 'cli/src/entry.ts' "$BIN_DIR/freebuff-acp" 2>/dev/null; then
   rm -f "$BIN_DIR/freebuff-acp"
 fi

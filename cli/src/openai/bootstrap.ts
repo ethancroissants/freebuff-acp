@@ -2,28 +2,21 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 
-import { readAcpToken } from './token-store'
+import { readLocalToken } from './token-store'
 
 /**
- * Prepares the process to serve ACP.
+ * Prepares the process to serve the local OpenAI-compatible API.
  *
  * Freebuff is normally launched from a compiled binary that bakes the public
- * client configuration in at build time. When the ACP agent runs from a source
+ * client configuration in at build time. When the server runs from a source
  * checkout next to the npm-installed official CLI, nothing has provided that
- * configuration yet, and the agent defaults to a different API host (which
+ * configuration yet, and the SDK would default to a different API host (which
  * the Freebuff backend rejects as an invalid API key). This module runs before
  * any module imports the validated env, so it can supply exactly the values
  * the official binary was built with.
- *
- * It also reserves stdout for the protocol: ACP is JSON-RPC over stdout, so
- * anything else written there corrupts the stream.
  */
 let prepared = false
 
-/**
- * Supplies the official build's client configuration and loads a saved
- * login. Shared by `--acp` and `--serve`.
- */
 export function prepareFreebuffEnvironment(): void {
   if (prepared) return
   prepared = true
@@ -49,7 +42,7 @@ export function prepareFreebuffEnvironment(): void {
 
   // Share the official CLI's config, credentials and keychain entry. This is
   // the same resolution cli/src/utils/config-dir.ts uses, made explicit so a
-  // dev-stack override cannot point ACP at a different installation's login.
+  // dev-stack override cannot point the server at another installation's login.
   const environment =
     process.env.NEXT_PUBLIC_CB_ENVIRONMENT === 'prod'
       ? 'manicode'
@@ -59,10 +52,10 @@ export function prepareFreebuffEnvironment(): void {
     path.join(os.homedir(), '.config', environment),
   )
 
-  // A login performed through the ACP client is stored outside the official
-  // binary's keychain item, which this runtime may not be allowed to read.
+  // Some runtimes are not allowed to read the official binary's keychain
+  // item; a token saved as a file by an earlier login is used when present.
   if (!process.env.CODEBUFF_API_KEY) {
-    const saved = readAcpToken()
+    const saved = readLocalToken()
     if (saved) process.env.CODEBUFF_API_KEY = saved.token
   }
 
@@ -88,18 +81,7 @@ export function prepareFreebuffEnvironment(): void {
   }
 }
 
-/** ACP owns stdout, so everything else must go to stderr. */
-export function prepareAcpProcess(): void {
-  prepareFreebuffEnvironment()
-
-  console.log = (...args: unknown[]) => console.error(...args)
-  console.info = (...args: unknown[]) => console.error(...args)
-  console.debug = (...args: unknown[]) => console.error(...args)
-}
-
 const argv = process.argv.slice(2)
-if (argv.includes('--acp')) {
-  prepareAcpProcess()
-} else if (argv.includes('--serve') || argv.includes('--openai')) {
+if (argv.includes('--serve') || argv.includes('--openai')) {
   prepareFreebuffEnvironment()
 }
