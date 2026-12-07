@@ -10,6 +10,11 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
+if ! command -v bun >/dev/null 2>&1; then
+  echo "error: bun was not found; install Bun (https://bun.sh) or rerun install.sh" >&2
+  exit 127
+fi
+
 # The bundled-agent module is generated, not committed. A fresh checkout needs
 # it before the CLI's agent registry can load.
 if [ ! -f "$root/cli/src/agents/bundled-agents.generated.ts" ]; then

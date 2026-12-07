@@ -121,16 +121,48 @@ cat > "$BIN_DIR/freebuff-acp" <<EOF
 #!/usr/bin/env sh
 PATH="$BUN_DIR:\$PATH"
 export PATH
+if ! command -v bun >/dev/null 2>&1; then
+  echo "error: bun was not found at $BUN_DIR (or on PATH); reinstall Bun or rerun install.sh" >&2
+  exit 127
+fi
 exec bun "$SRC/cli/src/entry.ts" --acp "\$@"
 EOF
 chmod +x "$BIN_DIR/freebuff-acp"
+ACP_CMD="$BIN_DIR/freebuff-acp"
+
+# Editors launch commands with their own PATH, which often omits npm's global
+# bin. When that directory is not on PATH, also expose the same launcher from
+# the first PATH entry we can write to.
+case ":$PATH:" in
+  *":$BIN_DIR:"*) ;;
+  *)
+    old_ifs=$IFS
+    IFS=:
+    for dir in $PATH; do
+      [ -n "$dir" ] || continue
+      [ -d "$dir" ] || continue
+      [ -w "$dir" ] || continue
+      if ln -sf "$BIN_DIR/freebuff-acp" "$dir/freebuff-acp" 2>/dev/null; then
+        ACP_CMD="$dir/freebuff-acp"
+        break
+      fi
+    done
+    IFS=$old_ifs
+    ;;
+esac
 
 say ""
 say "Installed the Freebuff ACP agent from $SRC"
 say "  freebuff       $(command -v freebuff || echo 'not found') (official npm CLI)"
-say "  freebuff-acp   $BIN_DIR/freebuff-acp"
+say "  freebuff-acp   $ACP_CMD"
 say ""
 say "Sign in once (the ACP agent stores its own token, readable when an editor launches it):"
 say "  freebuff-acp --login"
 say ""
-say "Then point your ACP client at freebuff-acp."
+say "Add a custom ACP agent in your editor with exactly these values:"
+say "  Executable            $ACP_CMD"
+say "  Arguments             (leave empty; --acp is passed automatically)"
+say "  Start in subfolder    (leave empty for the workspace root)"
+say ""
+say "If the editor reports it cannot start the agent, check that the path above exists:"
+say "  ls -l $ACP_CMD"
