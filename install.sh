@@ -40,6 +40,29 @@ if ! command -v bun >/dev/null 2>&1; then
   command -v bun >/dev/null 2>&1 || die "Bun installation failed"
 fi
 
+# ACP clients often launch commands with a minimal PATH; resolve Bun now and
+# put its directory ahead of PATH in the launchers.
+BUN_DIR=$(dirname "$(command -v bun)")
+
+# Public client configuration the CLI and its bundled agents require. An
+# installed binary bakes these in at build time; a source setup must supply
+# them while generating bundled agents as well as at runtime, because the
+# agent modules validate the environment when they are imported.
+: "${NEXT_PUBLIC_CB_ENVIRONMENT:=prod}"
+: "${NEXT_PUBLIC_CODEBUFF_APP_URL:=https://freebuff.com}"
+: "${NEXT_PUBLIC_FREEBUFF_APP_URL:=https://freebuff.com}"
+: "${NEXT_PUBLIC_SUPPORT_EMAIL:=support@freebuff.com}"
+: "${NEXT_PUBLIC_POSTHOG_API_KEY:=local-build}"
+: "${NEXT_PUBLIC_POSTHOG_HOST_URL:=https://us.i.posthog.com}"
+: "${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY:=local-build}"
+: "${NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL:=https://billing.stripe.com/p/login/test}"
+: "${NEXT_PUBLIC_WEB_PORT:=3000}"
+export NEXT_PUBLIC_CB_ENVIRONMENT NEXT_PUBLIC_CODEBUFF_APP_URL \
+  NEXT_PUBLIC_FREEBUFF_APP_URL NEXT_PUBLIC_SUPPORT_EMAIL \
+  NEXT_PUBLIC_POSTHOG_API_KEY NEXT_PUBLIC_POSTHOG_HOST_URL \
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY NEXT_PUBLIC_STRIPE_CUSTOMER_PORTAL \
+  NEXT_PUBLIC_WEB_PORT
+
 # Fetch the source (or use one already checked out).
 if [ -n "${FREEBUFF_SOURCE_DIR:-}" ]; then
   SRC="$FREEBUFF_SOURCE_DIR"
@@ -88,6 +111,8 @@ write_launcher() {
   shift
   cat > "$target" <<EOF
 #!/usr/bin/env sh
+PATH="$BUN_DIR:\$PATH"
+export PATH
 : "\${NEXT_PUBLIC_CB_ENVIRONMENT:=prod}"
 : "\${NEXT_PUBLIC_CODEBUFF_APP_URL:=https://freebuff.com}"
 : "\${NEXT_PUBLIC_FREEBUFF_APP_URL:=https://freebuff.com}"
